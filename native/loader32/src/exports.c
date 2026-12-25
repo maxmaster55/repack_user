@@ -1,0 +1,117 @@
+// The KERNEL32 functions that programs can import. Anything else a program
+// imports becomes a stub that stops it with the function's name when called
+// (for the two decoders: RtlUnwind, VirtualQuery, FormatMessageA and a few
+// console and locale functions, none of which normal decoding reaches).
+#include "files.h"
+#include "heap.h"
+#include "objects.h"
+#include "pe.h"
+#include "system.h"
+
+#define SAME(function) {#function, function}
+
+static const Export exports[] = {
+    SAME(CloseHandle),
+    SAME(CreateEventA),
+    SAME(CreateFileA),
+    SAME(CreateFileW),
+    SAME(CreateThread),
+    SAME(DeleteCriticalSection),
+    SAME(DeleteFileA),
+    SAME(EnterCriticalSection),
+    SAME(ExitProcess),
+    SAME(ExitThread),
+    SAME(FindFirstFileExA),
+    SAME(FlushFileBuffers),
+    {"FreeEnvironmentStringsA", FreeEnvironmentStrings},
+    {"FreeEnvironmentStringsW", FreeEnvironmentStrings},
+    SAME(FreeLibrary),
+    {"GetACP", GetCodePage},
+    SAME(GetCommandLineA),
+    SAME(GetCommandLineW),
+    SAME(GetConsoleCP),
+    SAME(GetConsoleMode),
+    SAME(GetCPInfo),
+    SAME(GetCurrentProcess),
+    SAME(GetCurrentProcessId),
+    SAME(GetCurrentThreadId),
+    {"GetEnvironmentStrings", GetEnvironmentStringsA},
+    SAME(GetEnvironmentStringsW),
+    SAME(GetEnvironmentVariableA),
+    SAME(GetFileType),
+    SAME(GetLastError),
+    SAME(GetLocaleInfoA),
+    SAME(GetModuleFileNameA),
+    SAME(GetModuleHandleA),
+    SAME(GetModuleHandleExA),
+    SAME(GetModuleHandleExW),
+    SAME(GetModuleHandleW),
+    {"GetOEMCP", GetCodePage},
+    SAME(GetProcAddress),
+    SAME(GetProcessHeap),
+    {"GetStartupInfoA", GetStartupInfo},
+    {"GetStartupInfoW", GetStartupInfo},
+    SAME(GetStdHandle),
+    SAME(GetStringTypeA),
+    SAME(GetStringTypeW),
+    SAME(GetSystemInfo),
+    SAME(GetSystemTimeAsFileTime),
+    SAME(GetThreadLocale),
+    SAME(GetVersion),
+    SAME(GetVersionExA),
+    SAME(HeapAlloc),
+    SAME(HeapCreate),
+    SAME(HeapDestroy),
+    SAME(HeapFree),
+    SAME(HeapReAlloc),
+    SAME(HeapSize),
+    SAME(InitializeCriticalSection),
+    SAME(InitializeCriticalSectionAndSpinCount),
+    SAME(InitializeSListHead),
+    SAME(InterlockedDecrement),
+    SAME(InterlockedIncrement),
+    SAME(IsBadCodePtr),
+    {"IsBadReadPtr", IsBadPointer},
+    {"IsBadWritePtr", IsBadPointer},
+    SAME(IsDebuggerPresent),
+    SAME(IsProcessorFeaturePresent),
+    SAME(IsValidCodePage),
+    SAME(LCMapStringA),
+    SAME(LCMapStringW),
+    SAME(LeaveCriticalSection),
+    SAME(LoadLibraryA),
+    SAME(LoadLibraryExA),
+    SAME(LoadLibraryExW),
+    SAME(MultiByteToWideChar),
+    SAME(QueryPerformanceCounter),
+    SAME(RaiseException),
+    SAME(ReadFile),
+    SAME(SetEndOfFile),
+    SAME(SetEvent),
+    SAME(SetFilePointer),
+    SAME(SetFilePointerEx),
+    SAME(SetHandleCount),
+    SAME(SetLastError),
+    SAME(SetStdHandle),
+    SAME(SetUnhandledExceptionFilter),
+    SAME(TerminateProcess),
+    SAME(TlsAlloc),
+    SAME(TlsFree),
+    SAME(TlsGetValue),
+    SAME(TlsSetValue),
+    SAME(UnhandledExceptionFilter),
+    SAME(VirtualAlloc),
+    SAME(VirtualFree),
+    SAME(VirtualProtect),
+    SAME(WaitForSingleObject),
+    SAME(WideCharToMultiByte),
+    SAME(WriteFile),
+};
+
+void *find_export(const char *name)
+{
+    for (u32 i = 0; i < sizeof exports / sizeof *exports; i++)
+        if (!strcmp(exports[i].name, name))
+            return exports[i].function;
+    return NULL;
+}
