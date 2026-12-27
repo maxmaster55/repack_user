@@ -4,7 +4,18 @@ import struct
 from dataclasses import dataclass
 from pathlib import Path
 
-STEAM_ROOT = Path.home() / ".local/share/Steam"
+# Where Steam keeps its data, relative to the home folder. Steam points the ~/.steam links
+# at wherever it is installed.
+STEAM_ROOTS = (
+    ".steam/steam",
+    ".steam/root",
+    ".local/share/Steam",
+    ".steam/debian-installation",
+    ".var/app/com.valvesoftware.Steam/.local/share/Steam",  # Flatpak
+    ".var/app/com.valvesoftware.Steam/data/Steam",
+    "snap/steam/common/.local/share/Steam",
+)
+PACKAGEINFO = "appcache/packageinfo.vdf"
 PACKAGEINFO_MAGIC = 0x06565528
 APPINFO_MAGIC = 0x07564429
 KV_MAP, KV_STRING, KV_INT32, KV_UINT64, KV_END = 0, 1, 2, 7, 8
@@ -92,8 +103,18 @@ def parse_appinfo(buf):
     return games
 
 
+def find_root(home=None):
+    """Steam's data folder; the most recently used one if there are several."""
+    home = home or Path.home()
+    found = [home / r for r in STEAM_ROOTS if (home / r / PACKAGEINFO).is_file()]
+    if not found:
+        raise SteamError("Steam's data was not found. Start Steam and log in once, or give its "
+                         "folder with --steam-root")
+    return max(found, key=lambda r: (r / PACKAGEINFO).stat().st_mtime).resolve()
+
+
 def owned_apps(root):
-    return _load(root / "appcache/packageinfo.vdf", parse_packageinfo)
+    return _load(root / PACKAGEINFO, parse_packageinfo)
 
 
 def owned_games(root):
