@@ -1,3 +1,4 @@
+import os
 import struct
 import sys
 import tempfile
@@ -67,6 +68,27 @@ class Tests(unittest.TestCase):
         path.unlink()
         with self.assertRaises(steam.SteamError):
             steam.owned_games(self.root)
+
+    def test_find_root(self):
+        home = self.root / "home"
+        with self.assertRaises(steam.SteamError):
+            steam.find_root(home)
+
+        def install(folder, mtime):
+            cache = folder / steam.PACKAGEINFO
+            cache.parent.mkdir(parents=True)
+            cache.touch()
+            os.utime(cache, (mtime, mtime))
+
+        (home / ".local/share/Steam").mkdir(parents=True)  # a leftover without data is skipped
+        flatpak = home / ".var/app/com.valvesoftware.Steam/.local/share/Steam"
+        install(flatpak, 100)
+        self.assertEqual(steam.find_root(home), flatpak.resolve())
+        custom = self.root / "disk/Steam"                  # reached through Steam's own link
+        install(custom, 200)
+        (home / ".steam").mkdir()
+        (home / ".steam/steam").symlink_to(custom)
+        self.assertEqual(steam.find_root(home), custom.resolve())
 
     def test_library_choice(self):
         other = self.root / "other"

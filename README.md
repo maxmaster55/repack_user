@@ -56,6 +56,9 @@ The app ID is the number in the game's Steam store address. Files go to the Stea
 most free space; `--library <folder>` picks another. Then click **Install** in Steam and choose that
 same library.
 
+Steam's data folder is found automatically, including Flatpak and Snap installs. If yours is
+somewhere else, use `--steam-root <folder>` in the terminal.
+
 Unpacking needs free space of about twice the game's size.
 
 ## Supported formats

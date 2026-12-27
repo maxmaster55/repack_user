@@ -225,7 +225,7 @@ def run(args):
         if not source.is_dir():
             raise RepackError(f"{source} is not a folder")
         if args.json:
-            print(json.dumps(scan(source, args.steam_root, args.library)), flush=True)
+            print(json.dumps(scan(source, args.steam_root or steam.find_root(), args.library)), flush=True)
         else:
             detect.report(detect.scan(source))
         return
@@ -234,9 +234,10 @@ def run(args):
     setup = source / args.setup
     if not setup.is_file():
         raise RepackError(f"{setup} not found")
-    game = owned_game(args.steam_root, args.appid)
-    steamapps = pick_library(args.steam_root, args.library)
-    target = available_target(args.steam_root, steamapps, game)
+    steam_root = args.steam_root or steam.find_root()
+    game = owned_game(steam_root, args.appid)
+    steamapps = pick_library(steam_root, args.library)
+    target = available_target(steam_root, steamapps, game)
 
     archives = [f for f in detect.scan(source) if f.blocks and not f.optional]
     if not archives:
@@ -315,7 +316,8 @@ def main():
                    help="only identify the data files and the decoders they need")
     p.add_argument("--json", action="store_true", help="report as JSON lines, for the GUI")
     p.add_argument("--setup", default="setup.exe")
-    p.add_argument("--steam-root", type=Path, default=steam.STEAM_ROOT)
+    p.add_argument("--steam-root", type=Path,
+                   help="Steam's data folder (default: found automatically)")
     p.add_argument("--library", type=Path,
                    help="Steam library folder to use (default: the one with the most free space)")
     p.add_argument("--ignore-space", action="store_true")
