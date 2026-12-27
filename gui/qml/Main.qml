@@ -18,7 +18,7 @@ ApplicationWindow {
     }
     function unpack() {
         step = 1
-        unpackPage.begin([scan.folder, "--appid", String(appid), "--json"])
+        unpackPage.begin([scan.folder, "--json"].concat(appid ? ["--appid", String(appid)] : []))
     }
 
     width: 780

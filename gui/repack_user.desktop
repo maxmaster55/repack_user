@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Name=repack_user
-Comment=Unpack a local repack into a Steam game you own
+Comment=Unpack a local repack into a Steam library or a folder
 Exec=repack_user-gui %f
 Icon=package-x-generic
 Categories=Utility;Archiving;
