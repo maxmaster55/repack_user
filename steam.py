@@ -1,4 +1,4 @@
-"""Read Steam's local caches: which games the account owns, their names and artwork."""
+"""Read Steam's local caches: the games it knows, their names and artwork."""
 import re
 import struct
 from dataclasses import dataclass
@@ -15,8 +15,7 @@ STEAM_ROOTS = (
     ".var/app/com.valvesoftware.Steam/data/Steam",
     "snap/steam/common/.local/share/Steam",
 )
-PACKAGEINFO = "appcache/packageinfo.vdf"
-PACKAGEINFO_MAGIC = 0x06565528
+APPINFO = "appcache/appinfo.vdf"
 APPINFO_MAGIC = 0x07564429
 KV_MAP, KV_STRING, KV_INT32, KV_UINT64, KV_END = 0, 1, 2, 7, 8
 
@@ -68,19 +67,6 @@ def _load(path, parse):
         raise SteamError(f"cannot read Steam's data ({path}): {e}") from e
 
 
-def parse_packageinfo(buf):
-    """App IDs covered by the account's licences."""
-    magic, _universe = struct.unpack_from("<II", buf)
-    if magic != PACKAGEINFO_MAGIC:
-        raise ValueError(f"unsupported packageinfo version {magic:#x}")
-    apps, pos = set(), 8
-    while (package_id := struct.unpack_from("<I", buf, pos)[0]) != 0xFFFFFFFF:
-        # Header: package id, sha1 (20), change number (4), access token (8)
-        kv, pos = _parse_kv(buf, pos + 36)
-        apps.update(kv.get(str(package_id), {}).get("appids", {}).values())
-    return apps
-
-
 def parse_appinfo(buf):
     """Yield a Game for every game in Steam's app cache."""
     magic, _universe, table = struct.unpack_from("<IIq", buf)
@@ -104,24 +90,15 @@ def parse_appinfo(buf):
 
 
 def find_root(home=None):
-    """Steam's data folder; the most recently used one if there are several."""
+    """Steam's data folder, the most recently used one if there are several, or None."""
     home = home or Path.home()
-    found = [home / r for r in STEAM_ROOTS if (home / r / PACKAGEINFO).is_file()]
-    if not found:
-        raise SteamError("Steam's data was not found. Start Steam and log in once, or give its "
-                         "folder with --steam-root")
-    return max(found, key=lambda r: (r / PACKAGEINFO).stat().st_mtime).resolve()
+    found = [home / r for r in STEAM_ROOTS if (home / r / APPINFO).is_file()]
+    return max(found, key=lambda r: (r / APPINFO).stat().st_mtime).resolve() if found else None
 
 
-def owned_apps(root):
-    return _load(root / PACKAGEINFO, parse_packageinfo)
-
-
-def owned_games(root):
-    """Games in the library, by name."""
-    owned = owned_apps(root)
-    games = _load(root / "appcache/appinfo.vdf", parse_appinfo)
-    return sorted((g for g in games if g.appid in owned), key=lambda g: g.name.lower())
+def known_games(root):
+    """Every game in Steam's app cache, by name."""
+    return sorted(_load(root / APPINFO, parse_appinfo), key=lambda g: g.name.lower())
 
 
 def libraries(root):

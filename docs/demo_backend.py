@@ -24,10 +24,11 @@ def emit(**event):
 
 
 def scan():
-    emit(event="scan", folder=sys.argv[1], missing=[], suggested=1, library=LIBRARY, free=340_000 * MB,
+    emit(event="scan", folder=sys.argv[1], missing=[], suggested=1,
          files=[{"name": n, "kind": "FreeArc archive", "decoders": d, "packed": p * MB, "size": s * MB,
                  "optional": False} for n, d, p, s in FILES],
-         games=[{"appid": 1, "name": "Harbour Lights", "problem": "", "hero": str(HERO)}])
+         games=[{"appid": 1, "name": "Harbour Lights", "problem": "", "hero": str(HERO),
+                 "library": LIBRARY, "free": 340_000 * MB}])
 
 
 def unpack():

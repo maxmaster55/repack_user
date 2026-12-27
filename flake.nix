@@ -1,5 +1,5 @@
 {
-  description = "Unpack a local repack into the Steam folder of a game you own";
+  description = "Unpack a local repack into a Steam library or a plain folder";
 
   # Same revision as the system config, so little extra is downloaded.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/ac588ef1c914865dad517b337ea0eb9694a4021c";

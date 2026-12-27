@@ -21,13 +21,12 @@
 
 ## What it does
 
-1. **Checks that you own the game** in Steam's local licence list. If you don't, it stops.
-2. **Detects the data files** by their content, not their names.
-3. **Unpacks them** with native decoders and checks every file's CRC.
-4. **Rebuilds the game files** the way the installer's scripts would, and compares them with the MD5
+1. **Detects the data files** by their content, not their names.
+2. **Unpacks them** with native decoders and checks every file's CRC.
+3. **Rebuilds the game files** the way the installer's scripts would, and compares them with the MD5
    list inside `setup.exe`.
-5. **Puts them in your Steam library.** You click Install, and Steam verifies the files and
-   downloads the rest.
+4. **Puts them in your Steam library**, or in a plain folder. In a library you click Install, and
+   Steam verifies the files and downloads the rest.
 
 It never runs `setup.exe`, never contacts the internet, and leaves out every `.exe` and `.dll`, so
 Steam always supplies the programs. **It contains no games, cracks or DRM workarounds.**
@@ -55,6 +54,9 @@ repack_user "<folder>" --detect                     # only show what is inside
 The app ID is the number in the game's Steam store address. Files go to the Steam library with the
 most free space; `--library <folder>` picks another. Then click **Install** in Steam and choose that
 same library.
+
+Steam is optional. Leave out `--appid`, or choose **Plain folder** in the window, to unpack into
+`<repack> (unpacked)` beside the repack. That folder has no `.exe` or `.dll` files.
 
 Steam's data folder is found automatically, including Flatpak and Snap installs. If yours is
 somewhere else, use `--steam-root <folder>` in the terminal.
@@ -95,7 +97,7 @@ formats it doesn't know. It then stops and names them, so please
 | `repack_user.py` | command line and the order of the steps |
 | `detect.py`, `freearc.py` | file detection, archive directory |
 | `decoders.py`, `pipeline.py` | picks the program for each codec, runs a chain and checks CRCs |
-| `steam.py` | libraries, licences, artwork, all from Steam's local files |
+| `steam.py` | libraries, game names, artwork, all from Steam's local files |
 | `gui/` | Qt Quick window; reads JSON lines from `repack_user` |
 | `native/` | decoders, loaders and the rebuild step, each with its own README |
 

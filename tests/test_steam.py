@@ -12,16 +12,6 @@ import steam
 KEYS = ["appinfo", "common", "name", "type", "config", "installdir"]
 
 
-def packageinfo(packages):
-    out = struct.pack("<II", steam.PACKAGEINFO_MAGIC, 1)
-    for pid, apps in packages.items():
-        kv = b"\0%d\0" % pid + b"\x02packageid\0" + struct.pack("<i", pid) + b"\0appids\0"
-        for i, app in enumerate(apps):
-            kv += b"\x02%d\0" % i + struct.pack("<i", app)
-        out += struct.pack("<I", pid) + bytes(32) + kv + b"\x08\x08\x08"
-    return out + b"\xff" * 4
-
-
 def appinfo(apps):
     def key(kind, name):
         return bytes([kind]) + struct.pack("<I", KEYS.index(name))
@@ -45,37 +35,46 @@ class Tests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
         (self.root / "appcache").mkdir()
-        (self.root / "appcache/packageinfo.vdf").write_bytes(packageinfo({7: [10, 11], 8: [20]}))
         (self.root / "appcache/appinfo.vdf").write_bytes(appinfo([
             (10, "Zeta", "Game", "Zeta Dir"), (11, "Runtime", "Tool", "Runtime"),
-            (20, "Alpha", "game", "Alpha"), (99, "Not Owned", "Game", "Nope")]))
+            (20, "Alpha", "game", "Alpha"), (99, "Beta", "Game", "Beta")]))
 
-    def test_only_owned_games_are_listed(self):
-        self.assertEqual([g.name for g in steam.owned_games(self.root)], ["Alpha", "Zeta"])
-
-    def test_unowned_games_are_refused(self):
-        self.assertEqual(repack_user.owned_game(self.root, 10).installdir, "Zeta Dir")
-        for appid in (99, 11, 12345):
+    def test_known_games(self):
+        self.assertEqual([g.name for g in steam.known_games(self.root)], ["Alpha", "Beta", "Zeta"])
+        self.assertEqual(repack_user.known_game(self.root, 10).installdir, "Zeta Dir")
+        for root, appid in ((self.root, 11), (self.root, 12345), (None, 10)):
             with self.assertRaises(repack_user.RepackError):
-                repack_user.owned_game(self.root, appid)
+                repack_user.known_game(root, appid)
+
+    def test_scan_with_and_without_steam(self):
+        source = self.root / "Zeta [Repack]"
+        source.mkdir()
+        (self.root / "steamapps").mkdir()
+        found = repack_user.scan(source, self.root)
+        self.assertEqual(found["suggested"], 10)
+        self.assertEqual([g["appid"] for g in found["games"]], [0, 20, 99, 10])
+        (self.root / steam.APPINFO).write_bytes(b"junk")
+        for root in (None, self.root):
+            found = repack_user.scan(source, root)
+            self.assertEqual((found["suggested"], len(found["games"])), (0, 1))
+            self.assertEqual(found["games"][0]["library"], str(self.root.resolve()))
 
     def test_missing_or_damaged_cache(self):
-        path = self.root / "appcache/packageinfo.vdf"
+        path = self.root / "appcache/appinfo.vdf"
         for data in (path.read_bytes()[:50], b"", b"junkjunkjunk"):
             path.write_bytes(data)
             with self.assertRaises(steam.SteamError):
-                steam.owned_games(self.root)
+                steam.known_games(self.root)
         path.unlink()
         with self.assertRaises(steam.SteamError):
-            steam.owned_games(self.root)
+            steam.known_games(self.root)
 
     def test_find_root(self):
         home = self.root / "home"
-        with self.assertRaises(steam.SteamError):
-            steam.find_root(home)
+        self.assertIsNone(steam.find_root(home))
 
         def install(folder, mtime):
-            cache = folder / steam.PACKAGEINFO
+            cache = folder / steam.APPINFO
             cache.parent.mkdir(parents=True)
             cache.touch()
             os.utime(cache, (mtime, mtime))

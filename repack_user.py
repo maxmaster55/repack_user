@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Unpack a local repack into the Steam folder of a game you own.
+"""Unpack a local repack into a Steam library, or into a plain folder.
 
-Steam then verifies the folder and downloads only what is missing or different.
+In a library, Steam then verifies the files and downloads only what is missing or different.
 Decoding is native: no Wine, and setup.exe is never run.
 """
 import argparse
@@ -32,14 +32,13 @@ class RepackError(Exception):
 
 # --- Steam ------------------------------------------------------------------
 
-def owned_game(steam_root, appid):
-    """The library entry for an app; refuses games the account doesn't own."""
-    for game in steam.owned_games(steam_root):
+def known_game(steam_root, appid):
+    """Steam's entry for an app; it holds the install folder name."""
+    for game in steam.known_games(steam_root) if steam_root else []:
         if game.appid == appid:
             return game
-    raise RepackError(
-        f"app {appid} is not a game in your Steam library. If you just bought it, "
-        "restart Steam so it refreshes its list.")
+    raise RepackError(f"Steam's data has no install folder for app {appid}. "
+                      "Leave out --appid to unpack into a plain folder.")
 
 
 def pick_library(steam_root, wanted=None):
@@ -67,6 +66,14 @@ def target_dir(steamapps, appid, installdir):
     target = steamapps / "common" / installdir
     if target.exists() and any(target.iterdir()):
         raise RepackError(f"{target} already has files in it")
+    return target
+
+
+def plain_target(source, folder=None):
+    """Where to unpack without Steam: a new folder in `folder`, else beside the repack."""
+    target = (folder or source.parent).resolve() / f"{source.name} (unpacked)"
+    if target.exists() and (not target.is_dir() or any(target.iterdir())):
+        raise RepackError(f"{target} already exists")
     return target
 
 
@@ -187,16 +194,32 @@ def unsupported_codecs(found):
 def scan(source, steam_root, library=None):
     """Everything the GUI needs to show about a repack folder."""
     found = detect.scan(source)
-    games = steam.owned_games(steam_root)
-    steamapps = pick_library(steam_root, library)
+    try:
+        games = steam.known_games(steam_root) if steam_root else []
+        steamapps = pick_library(steam_root, library) if games else None
+    except (steam.SteamError, RepackError) as e:    # Steam is optional
+        print(f"Steam libraries not used: {e}", file=sys.stderr)
+        games, steamapps = [], None
 
-    def available(game):
+    def problem(find_target, *args):
         try:
-            available_target(steam_root, steamapps, game)
+            find_target(*args)
         except RepackError as e:
             return str(e)
         return ""
 
+    def place(folder):
+        return {"library": str(folder), "free": shutil.disk_usage(folder).free}
+
+    plain = (library or source.parent).resolve()
+    choices = [{"appid": 0, "name": source.name, "hero": "",
+                "problem": problem(plain_target, source, library), **place(plain)}]
+    if games:
+        shared = place(steamapps.parent)
+        choices += [{"appid": g.appid, "name": g.name,
+                     "problem": problem(available_target, steam_root, steamapps, g),
+                     "hero": str(steam.artwork(steam_root, g.appid, "library_hero.jpg") or ""),
+                     **shared} for g in games]
     guess = steam.match_game(games, source.name)
     return {
         "event": "scan",
@@ -206,12 +229,8 @@ def scan(source, steam_root, library=None):
                    "optional": f.optional}
                   for f in found if f.is_data],
         "missing": unsupported_codecs(found),
-        "games": [{"appid": g.appid, "name": g.name, "problem": available(g),
-                   "hero": str(steam.artwork(steam_root, g.appid, "library_hero.jpg") or "")}
-                  for g in games],
+        "games": choices,      # app ID 0 is a plain folder
         "suggested": guess.appid if guess else 0,
-        "library": str(steamapps.parent),
-        "free": shutil.disk_usage(steamapps).free,
     }
 
 
@@ -229,15 +248,17 @@ def run(args):
         else:
             detect.report(detect.scan(source))
         return
-    if args.appid is None:
-        raise RepackError("--appid is required")
     setup = source / args.setup
     if not setup.is_file():
         raise RepackError(f"{setup} not found")
     steam_root = args.steam_root or steam.find_root()
-    game = owned_game(steam_root, args.appid)
-    steamapps = pick_library(steam_root, args.library)
-    target = available_target(steam_root, steamapps, game)
+    if args.appid:
+        game = known_game(steam_root, args.appid)
+        base = pick_library(steam_root, args.library)
+        target = available_target(steam_root, base, game)
+    else:
+        target = plain_target(source, args.library)
+        base = target.parent
 
     archives = [f for f in detect.scan(source) if f.blocks and not f.optional]
     if not archives:
@@ -246,7 +267,7 @@ def run(args):
         raise RepackError(f"unsupported codecs: {', '.join(bad)}")
     size = sum(f.unpacked for f in archives)
     # The rebuild holds the pieces, the rebuilt inner archive and its contents in turn
-    need, free = size * 2, shutil.disk_usage(steamapps).free
+    need, free = size * 2, shutil.disk_usage(base).free
     if free < need and not args.ignore_space:
         raise RepackError(f"about {need / 1e9:.0f} GB free space needed, {free / 1e9:.0f} GB "
                           "available (--ignore-space to continue)")
@@ -264,7 +285,7 @@ def run(args):
         return
 
     # Staged beside the target so that placing it is a rename, not a copy.
-    work = Path(tempfile.mkdtemp(prefix=".repack_user-", dir=steamapps))
+    work = Path(tempfile.mkdtemp(prefix=".repack_user-", dir=base))
     try:
         out, helpers, scratch = work / "out", work / "helpers", work / "tmp"
         for folder in (out, helpers, scratch):
@@ -298,7 +319,8 @@ def run(args):
     finally:
         shutil.rmtree(work, ignore_errors=True)
     progress.log(f"Done: {tree_size(target) / 1e9:.1f} GB in {target}. "
-                 "Now click Install in Steam; it adds the programs.")
+                 + ("Now click Install in Steam; it adds the programs." if args.appid else
+                    "Programs (.exe and .dll) are not included."))
 
 
 def extract(helpers, scratch, archive, folder):
@@ -311,7 +333,8 @@ def main():
     p = argparse.ArgumentParser(description=__doc__,
                                 formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("source", type=Path, help="folder containing setup.exe")
-    p.add_argument("--appid", type=int, help="number in the Steam store URL")
+    p.add_argument("--appid", type=int,
+                   help="number in the Steam store URL (default: unpack into a plain folder)")
     p.add_argument("--detect", action="store_true",
                    help="only identify the data files and the decoders they need")
     p.add_argument("--json", action="store_true", help="report as JSON lines, for the GUI")
@@ -319,7 +342,8 @@ def main():
     p.add_argument("--steam-root", type=Path,
                    help="Steam's data folder (default: found automatically)")
     p.add_argument("--library", type=Path,
-                   help="Steam library folder to use (default: the one with the most free space)")
+                   help="Steam library to use (default: the one with the most free space); "
+                        "without --appid, the folder to unpack in (default: beside the repack)")
     p.add_argument("--ignore-space", action="store_true")
     p.add_argument("--check", action="store_true", help="run the checks only, unpack nothing")
     p.add_argument("--skip-md5", action="store_true", help="don't verify the .md5 list first")

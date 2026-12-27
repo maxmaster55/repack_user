@@ -29,6 +29,16 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ru.RepackError):
             ru.target_dir(self.dir, 1, "Game")
 
+    def test_plain_target(self):
+        source = self.dir / "Game"
+        target = self.dir.resolve() / "Game (unpacked)"
+        self.assertEqual(ru.plain_target(source), target)
+        self.assertEqual(ru.plain_target(source, self.dir / "x").parent, self.dir.resolve() / "x")
+        target.mkdir()
+        (target / "file").touch()
+        with self.assertRaises(ru.RepackError):
+            ru.plain_target(source)
+
     def test_verify(self):
         (self.dir / "MD5").mkdir()
         (self.dir / "a.bin").write_bytes(b"data")

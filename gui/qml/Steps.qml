@@ -8,7 +8,7 @@ RowLayout {
     spacing: Theme.gap
 
     Repeater {
-        model: [qsTr("Choose"), qsTr("Unpack"), qsTr("Finish in Steam")]
+        model: [qsTr("Choose"), qsTr("Unpack"), qsTr("Finish")]
 
         RowLayout {
             id: step

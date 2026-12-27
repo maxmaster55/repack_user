@@ -23,9 +23,9 @@ Item {
         if (!files.length) return qsTr("There are no repack files in this folder.")
         const broken = files.find(file => !file.size)
         if (broken) return qsTr("%1 can't be read: %2").arg(broken.name).arg(broken.kind)
-        if (!game) return qsTr("Choose which game in your Steam library this is.")
+        if (!game) return qsTr("Choose where to unpack this.")
         if (game.problem) return game.problem
-        if (scan.free < total * 2)      // same rule as repack_user.py
+        if (game.free < total * 2)      // same rule as repack_user.py
             return qsTr("Not enough disk space: about %1 needed while unpacking.").arg(Theme.size(total * 2))
         if (scan.missing.length)
             return qsTr("This repack uses compression that isn't supported: %1").arg(scan.missing.join(", "))
@@ -144,7 +144,7 @@ Item {
                     }
                     Txt {
                         visible: !!root.game
-                        text: qsTr("✓ In your Steam library")
+                        text: root.game?.appid ? qsTr("Goes into your Steam library") : qsTr("Goes into a plain folder, without Steam")
                         color: "#b9e4c3"
                     }
                 }
@@ -178,7 +178,7 @@ Item {
                         required property var modelData
                         width: ListView.view.width
                         highlighted: picker.highlightedIndex === index
-                        contentItem: Txt { text: option.modelData.name }
+                        contentItem: Txt { text: option.modelData.appid ? option.modelData.name : qsTr("Plain folder") }
                         background: Rectangle {
                             color: option.highlighted ? Theme.hover : "transparent"
                         }
@@ -267,7 +267,7 @@ Item {
                 Txt {
                     Layout.fillWidth: true
                     visible: root.total > 0
-                    text: qsTr("%1 unpacked, %2 free in %3").arg(Theme.size(root.total)).arg(Theme.size(root.scan?.free ?? 0)).arg(root.scan?.library ?? "")
+                    text: qsTr("%1 unpacked, %2 free in %3").arg(Theme.size(root.total)).arg(Theme.size(root.game?.free ?? 0)).arg(root.game?.library ?? "")
                 }
                 Txt {
                     Layout.fillWidth: true
